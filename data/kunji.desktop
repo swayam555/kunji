@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Kunji On-Screen Keyboard
+GenericName=On-Screen Keyboard
+Comment=Show or hide a Windows-style on-screen keyboard
+Exec=@BIN@
+Icon=@ICON@
+Terminal=false
+Categories=Utility;Accessibility;
+Keywords=keyboard;osk;on-screen;virtual;touch;accessibility;
+StartupNotify=false
+StartupWMClass=Kunji-launcher
