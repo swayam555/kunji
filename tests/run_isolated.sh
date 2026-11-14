@@ -28,6 +28,9 @@ RUN="$1"; shift
 export XDG_RUNTIME_DIR="$RUN" XDG_CONFIG_HOME="$RUN/config" XDG_CACHE_HOME="$RUN/cache"
 export DCONF_PROFILE=/nonexistent GSETTINGS_BACKEND=memory
 unset DISPLAY WAYLAND_DISPLAY
+# screenshots taken in the invisible session land in it, never in your ~/Pictures
+mkdir -p "$RUN/config" "$RUN/pictures"
+echo "XDG_PICTURES_DIR=\"$RUN/pictures\"" > "$RUN/config/user-dirs.dirs"
 /usr/bin/python3 "$HERE/tests/fake_systemd.py" &   # lets gnome-shell start its X11 services
 SYSTEMD_PID=$!
 sleep 0.5

@@ -12,6 +12,8 @@ were using, just like the Windows On-Screen Keyboard (`osk.exe`).
 - The keyboard **never takes focus** from the app you're typing in.
 - **Dock** (stick to the bottom of the screen), **Fade** (see-through), **Hide**, drag the title bar
   to move it, drag the ◢ corner to resize it.
+- **Screenshots never show the keyboard**: when you take one, Kunji hides itself, GNOME's
+  screenshot tool opens, and the keyboard comes back as soon as you've taken the shot (or pressed Esc).
 - **Options**: click sound, **hover typing** (rest the pointer on a key to type it), hover time,
   light/dark colours, how see-through Fade is, open at login.
 
@@ -25,6 +27,21 @@ were using, just like the Windows On-Screen Keyboard (`osk.exe`).
 Then click the **Kunji** icon in the dock or app list. Click it again (or press
 **Ctrl + Super + O**, same as Ctrl + Win + O on Windows) to hide or show it.
 `kunji --show`, `kunji --hide`, `kunji --quit` work from a terminal too.
+
+### Screenshots without the keyboard
+GNOME has no way to leave one window out of a screenshot, so Kunji steps aside instead:
+it hides, waits a moment for the screen to redraw, opens GNOME's normal screenshot tool,
+and shows itself again when the tool closes. The picture is saved and copied exactly as usual.
+
+- `install.sh` moves **your own screenshot shortcuts** to Kunji, keeping the same keys
+  (on this computer: Ctrl+Shift+S = screenshot tool, Shift+PrtScn = whole screen).
+  Your old keys are saved in `~/.config/kunji/gnome-screenshot-keys.json`; `./uninstall.sh` puts them back.
+  Don't want this? `./install.sh --no-screenshot-keys`.
+- Kunji's own **PrtScn** key does the same (Shift+PrtScn = whole screen at once).
+- From a terminal: `kunji --screenshot` (screenshot tool) or `kunji --screenshot=screen`.
+- Works whether or not the keyboard is open.
+- Not covered: the screenshot button in GNOME's top-right menu (GNOME gives apps no way to know
+  about it). Use the keys above.
 
 ### Why `--uinput`?
 On GNOME Wayland, apps aren't allowed to fake key presses. Out of the box Kunji uses GNOME's
@@ -46,9 +63,11 @@ touch. Kunji is the Windows-style, full keyboard you can use with a mouse.
 
 ## Tests
 ```bash
-python3 -m unittest tests.test_keys      # layout + sticky-key logic
+python3 -m unittest tests.test_keys tests.test_hotkeys   # layout, sticky keys, screenshot-key takeover
 tests/run_isolated.sh                    # 43 end-to-end checks in an invisible GNOME session
+tests/run_isolated.sh --cmd python3 tests/test_screenshot.py   # 14 screenshot checks
 ```
 The end-to-end run starts a hidden GNOME Shell, opens a real text window, clicks Kunji's keys
 with a virtual mouse and checks the text that arrives and that focus never moved.
-Nothing shows on your screen.
+Nothing shows on your screen. The screenshot test compares real screenshots pixel by pixel:
+a normal one shows the keyboard, the ones Kunji takes must not.

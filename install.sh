@@ -2,6 +2,7 @@
 # Kunji installer. No sudo needed for the normal install.
 #   ./install.sh            app menu entry, dock icon, Ctrl+Super+O shortcut
 #   ./install.sh --no-pin   don't add the icon to the dock
+#   ./install.sh --no-screenshot-keys   leave GNOME's screenshot shortcuts alone
 #   ./install.sh --uinput   ALSO let Kunji type through a virtual keyboard device
 #                           (asks for your password once; stops GNOME's sharing icon)
 set -euo pipefail
@@ -10,11 +11,12 @@ HERE="$PWD"
 BIN="$HOME/.local/bin/kunji"
 ICON="$HOME/.local/share/icons/hicolor/scalable/apps/kunji.svg"
 APPS="$HOME/.local/share/applications"
-PIN=1; UINPUT=0
+PIN=1; UINPUT=0; SHOTKEYS=1
 for a in "$@"; do
   case "$a" in
     --no-pin) PIN=0 ;;
     --uinput) UINPUT=1 ;;
+    --no-screenshot-keys) SHOTKEYS=0 ;;
     *) echo "unknown option $a"; exit 1 ;;
   esac
 done
@@ -59,6 +61,11 @@ if command -v gsettings >/dev/null && gsettings list-schemas | grep -qx org.gnom
       gsettings set org.gnome.shell favorite-apps "$new"
     fi
   fi
+fi
+
+if [ "$SHOTKEYS" = 1 ] && command -v gsettings >/dev/null; then
+  say "Screenshot keys: Kunji hides itself first, so it is never in your screenshots"
+  PYTHONPATH="$HERE" /usr/bin/python3 -m kunji.hotkeys install "$BIN"
 fi
 
 if [ "$UINPUT" = 1 ]; then

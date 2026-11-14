@@ -17,7 +17,7 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("Pango", "1.0")
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
-from . import __version__, backend, config, keys  # noqa: E402
+from . import __version__, backend, config, keys, screenshot  # noqa: E402
 
 APP_ID = "org.kunji.Keyboard"
 SHORTCUT = "Ctrl+Super+O"
@@ -92,6 +92,8 @@ class KeyboardWindow(Gtk.Window):
         self.undocked_geometry = None
         self.sound = None
         self.options_panel = None
+        self.shot = None        # a screenshot in progress: {"mode", "restore"}
+        self.last_shot = None   # result of the last one (shown in the test dump)
 
         self.set_decorated(False)
         self.set_accept_focus(False)      # the whole point: never steal focus
@@ -339,6 +341,14 @@ class KeyboardWindow(Gtk.Window):
             self._tap([keys.NUMLOCK])
             self._refresh()
             return
+        if key["code"] == keys.SYSRQ and not self.state.active("alt") and not self.state.active("ctrl"):
+            # PrtScn: take the screenshot ourselves so the keyboard is not in it.
+            # Shift+PrtScn = the whole screen at once; Alt+PrtScn (one window) goes to GNOME as usual.
+            mode = "screen" if self.state.active("shift") else "area"
+            if self.state.after_key():
+                self._refresh()
+            GLib.idle_add(lambda: self.take_screenshot(mode) and False)
+            return
         codes = self.state.held_codes() + [self.state.key_code(key)]
         if codes[-1] is None:
             return
@@ -526,6 +536,29 @@ class KeyboardWindow(Gtk.Window):
             self.move(*self.saved_pos)
         self.set_keep_above(True)
 
+    # ---------- screenshots without the keyboard in them ----------
+    def take_screenshot(self, mode="area"):
+        if self.shot:
+            return
+        self.shot = {"mode": mode, "restore": self.get_visible()}
+        if self.shot["restore"]:
+            self.hide_keyboard()
+        # let the compositor draw a frame without the keyboard before GNOME grabs the screen
+        GLib.timeout_add(screenshot.HIDE_DELAY_MS, self._shoot)
+
+    def _shoot(self):
+        screenshot.take(self.shot["mode"], self._shot_done)
+        return False
+
+    def _shot_done(self, ok, where, err):
+        restore = self.shot["restore"]
+        self.last_shot = {"mode": self.shot["mode"], "ok": ok, "where": where, "error": err}
+        self.shot = None
+        if err and err != "cancelled":
+            screenshot.log("screenshot failed: " + err)
+        if restore:
+            self.show_keyboard()
+
     def toggle(self):
         if self.get_visible():
             self.hide_keyboard()
@@ -574,7 +607,8 @@ class KeyboardWindow(Gtk.Window):
         out = {"visible": self.get_visible(), "backend": getattr(self.sender, "name", None),
                "opacity": self.get_opacity(), "cfg": self.cfg, "keys": {}, "tools": {},
                "mods": self.state.mods, "caps": self.state.caps, "numlock": self.state.numlock,
-               "options_open": bool(self.options_panel)}
+               "options_open": bool(self.options_panel), "shot": self.last_shot,
+               "shooting": bool(self.shot)}
         gw = self.get_window()
         if gw and self.get_visible():
             ox, oy = gw.get_origin()[1:]
@@ -624,11 +658,23 @@ class KunjiApp(Gtk.Application):
             cmd.print_literal("kunji %s\n" % __version__)
             return 0
         if action in ("--help", "-h"):
-            cmd.print_literal("usage: kunji [--toggle | --show | --hide | --quit | --version]\n"
-                              "With no option, the keyboard is shown, or hidden if it is already open.\n")
+            cmd.print_literal("usage: kunji [--toggle | --show | --hide | --quit | --screenshot[=screen] | --version]\n"
+                              "With no option, the keyboard is shown, or hidden if it is already open.\n"
+                              "--screenshot hides the keyboard and opens GNOME's screenshot tool; the keyboard\n"
+                              "comes back after the shot. --screenshot=screen captures the whole screen at once.\n")
             return 0
         if action == "--quit":
             self.quit_keyboard()
+            return 0
+        if action.startswith("--screenshot"):
+            mode = action.partition("=")[2] or (args[1] if len(args) > 1 else "area")
+            if mode not in screenshot.MODES:
+                cmd.printerr_literal("kunji: --screenshot takes 'area' or 'screen'\n")
+                return 2
+            if self.win:
+                self.win.take_screenshot(mode)
+            else:
+                self.shoot_without_window(mode)
             return 0
         if not self.win:
             if action == "--hide":
@@ -644,6 +690,20 @@ class KunjiApp(Gtk.Application):
         else:
             self.win.toggle()
         return 0
+
+    def shoot_without_window(self, mode):
+        """The keyboard isn't open: just take the screenshot, then exit."""
+        if getattr(self, "shooting", False):
+            return
+        self.shooting = True
+        self.hold()
+
+        def done(ok, where, err):
+            self.shooting = False
+            if err and err != "cancelled":
+                screenshot.log("screenshot failed: " + err)
+            self.release()
+        screenshot.take(mode, done)
 
     def quit_keyboard(self):
         if self.win:

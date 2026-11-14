@@ -2,6 +2,8 @@
 # Removes everything install.sh added (your settings in ~/.config/kunji are kept unless you pass --purge).
 set -u
 kunji_bin="$HOME/.local/bin/kunji"
+HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+command -v gsettings >/dev/null && PYTHONPATH="$HERE" /usr/bin/python3 -m kunji.hotkeys restore
 [ -x "$kunji_bin" ] && "$kunji_bin" --quit 2>/dev/null
 rm -f "$kunji_bin" "$HOME/.local/share/applications/kunji.desktop" \
       "$HOME/.local/share/icons/hicolor/scalable/apps/kunji.svg" "$HOME/.config/autostart/kunji.desktop"
