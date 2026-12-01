@@ -9,6 +9,7 @@ GNOME Screenshot app uses org.gnome.Screenshot for this, so Kunji borrows that n
 for the moment it needs it (no extra permission, no dialog).
 """
 import os
+import subprocess
 import sys
 import time
 
@@ -47,8 +48,29 @@ def screenshot_path():
     return p
 
 
+def _bolo(on):
+    """Best effort: ask Bolo (the voice-typing app) to hide its floating button and windows for the
+    shot, and to show them again. Does nothing if Bolo isn't installed or running."""
+    exe = os.path.expanduser("~/.local/bin/bolo")
+    if not os.path.exists(exe):
+        return
+    try:
+        subprocess.run([exe, "stealth", "on" if on else "off"], timeout=3, capture_output=True)
+        if on:
+            time.sleep(0.3)         # let the compositor draw a frame without Bolo
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 def take(mode, done):
     """Asks GNOME Shell for a screenshot. Calls done(ok, path_or_uri, error) on the main loop."""
+    _bolo(True)
+    _real_done = done
+
+    def done(ok, where, err):          # noqa: F811  (Bolo comes back whatever happens)
+        _bolo(False)
+        _real_done(ok, where, err)
+
     try:
         bus = Gio.bus_get_sync(Gio.BusType.SESSION)
         if not _own_name(bus):
